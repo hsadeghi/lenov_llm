@@ -1,7 +1,7 @@
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-model_id = "Qwen/Qwen2.5-3B-Instruct"   # guaranteed-good default; see note below to swap
+model_id = "Qwen/Qwen2.5-3B-Instruct"
 
 tok = AutoTokenizer.from_pretrained(model_id)
 model = AutoModelForCausalLM.from_pretrained(
@@ -10,11 +10,28 @@ model = AutoModelForCausalLM.from_pretrained(
     device_map="cuda",
 )
 
-messages = [{"role": "user", "content": "Explain what an LLM is in two sentences."}]
-inputs = tok.apply_chat_template(
-    messages, add_generation_prompt=True, return_tensors="pt"
-)["input_ids"].to("cuda")
+print("Model loaded. Type 'exit' to quit.\n")
 
-out = model.generate(inputs, max_new_tokens=256)
-print(tok.decode(out[0][inputs.shape[-1]:], skip_special_tokens=True))
-print("VRAM used:", round(torch.cuda.max_memory_allocated()/1e9, 2), "GB")
+history = []
+
+while True:
+    user_input = input("Ask something: ").strip()
+    if user_input.lower() == "exit":
+        break
+    if not user_input:
+        continue
+
+    history.append({"role": "user", "content": user_input})
+
+    encoded = tok.apply_chat_template(
+        history, add_generation_prompt=True, return_tensors="pt"
+    )
+    inputs = encoded["input_ids"].to("cuda")
+    attention_mask = encoded["attention_mask"].to("cuda")
+
+    out = model.generate(inputs, attention_mask=attention_mask, max_new_tokens=512)
+    answer = tok.decode(out[0][inputs.shape[-1]:], skip_special_tokens=True)
+
+    history.append({"role": "assistant", "content": answer})
+
+    print(f"\nAssistant: {answer}\n")
